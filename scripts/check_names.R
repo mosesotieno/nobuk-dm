@@ -43,6 +43,19 @@ check_name <- function(df){
 
 
 
+
+# Nobuks raw --------------------------------------------------------------
+
+nobuks_raw <- nobuk2 |> 
+  bind_rows(nobuk3) |> 
+  bind_rows(nobuk4a) |> 
+  bind_rows(nobuk4b)
+
+
+nobuks_raw |> 
+  filter(str_detect(name, "Ele")) |> 
+  count(name)
+
 # Nobuk 2 -----------------------------------------------------------------
 
 nobuk2 <- apply_name_corrections(nobuk2)
@@ -77,6 +90,10 @@ all_nobuks <- nobuk2 |>
 
 
 all_nobuks <- prep_data(all_nobuks)
+
+write_rds()
+
+
 
 all_nobuks <- all_nobuks |> 
   rename(Name = name)

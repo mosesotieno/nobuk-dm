@@ -87,8 +87,14 @@ nobuk4a <- nobuk4a |>
 
 
 nobuk4b <- nobuk4b |> 
-  add_row(name = "Lilian Migango", amount = 900, group = "Stewards Guests") |> 
-  add_row(name = "Beatrice Olilo", amount = 5000, group = "Remnants Guests") |> 
+  add_row(name = "Lilian Migango", amount = 900, group = "Stewards Guests",
+          date_collected = as.Date("2026-11-29"),
+          datetime_collected = as_datetime("2026-11-29"),
+          payment_code = "SEPDF4E45W") |> 
+  add_row(name = "Beatrice Olilo", amount = 5000, group = "Remnants Guests",
+          date_collected = as.Date("2026-11-29"),
+          datetime_collected = as_datetime("2026-11-29"),
+          payment_code = "SEPDFFDTG5") |> 
   mutate(category = "Miliki Drive")
 
 
@@ -105,3 +111,63 @@ write_rds(nobuk4, "../../../Interesting/Nobuk/data/nobuk.rds")
 
 
 nobuk4 |> count(category)
+
+
+
+
+# Prepare Nobuk 4 for django ----------------------------------------------
+
+nobuk2 <- nobuk2 |> 
+  mutate(event_id = 2, 
+         category = "Nobuk 2",
+         notes = "Nobuk 2")
+
+
+nobuk3 <- nobuk3 |> 
+  mutate(event_id = 3,
+         category = "Nobuk 3",
+         notes = "Nobuk 3")
+
+
+nobuk4 <- nobuk4 |> 
+  mutate(event_id = 4,
+         category = "Nobuk 4",
+         notes = "Nobuk 4")
+
+
+all_nobuks <- nobuk2 |> 
+  bind_rows(nobuk3) |> 
+  bind_rows(nobuk4)
+
+members <- all_nobuks |> 
+  rename(full_name = name,
+         contact = phone) |> 
+  select(full_name, contact) |> 
+  arrange(full_name) |> 
+  distinct(full_name, .keep_all = TRUE) |> 
+  mutate(email = NA)
+
+write_rds(members, "data/members.rds")
+write_rds(all_nobuks, "data/all_nobuks.rds")
+
+
+
+write_json(nobuk4, "../../nobuk-lifecm/contributions/nobuk4_db.json")
+
+
+
+# For Python bulk generation ----------------------------------------------
+
+
+all_nobuks <- all_nobuks |> 
+  rename(event_name = category,
+         member_name = name,
+         contribution_date = date_collected) |> 
+  mutate(event_date = case_when(event_id == 2 ~ as.Date("2024-03-05"),
+                         event_id == 3 ~ as.Date("2025-03-29"),
+                         event_id == 4 ~ as.Date("2026-02-18"),
+                         .default = as.Date("2023-03-30")
+  ))
+write_csv(all_nobuks, "python/contributions.csv")
+
+

@@ -246,7 +246,7 @@ def build_member_report(
         "Date",
         "Event",
         "Amount (Ksh)",
-        "Notes"
+        "Group"
     ]]
 
     details_df = contributions_df.sort_values(
@@ -269,7 +269,7 @@ def build_member_report(
             str(row.contribution_date),
             row.event_name,
             format_money(row.amount),
-            notes
+            row.group,
         ])
 
     details_table = Table(
