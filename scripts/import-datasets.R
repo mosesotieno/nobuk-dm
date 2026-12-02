@@ -63,9 +63,11 @@ name_lookup <- name_lookup |>
   mutate(from = str_to_title(from))
 
 write_json(nobuk4b, "json/nobuk4b.json")
+write_json(nobuk4a, "json/nobuk4a.json")
+write_json(nobuk3, "json/nobuk3.json")
+write_json(nobuk2, "json/nobuk2.json")
 
-
-
+write_json(name_lookup, "json/name_lookup.json")
 
 
 name_lookup <- name_lookup |> 

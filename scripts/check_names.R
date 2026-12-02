@@ -42,6 +42,45 @@ check_name <- function(df){
 }
 
 
+
+# Nobuk 2 -----------------------------------------------------------------
+
 nobuk2 <- apply_name_corrections(nobuk2)
 nobuk2_checks <- check_name(nobuk2) 
+
+
+
+# Nobuk 3 -----------------------------------------------------------------
+
+
+nobuk3 <- apply_name_corrections(nobuk3)
+nobuk3_checks <- check_name(nobuk3) 
+
+
+# Nobuk 4 -----------------------------------------------------------------
+
+nobuk4 <- nobuk4a |> 
+  bind_rows(nobuk4b)
+
+nobuk4 <- apply_name_corrections(nobuk4)
+nobuk4_checks <- check_name(nobuk4) 
+
+
+
+
+# All Nobuks --------------------------------------------------------------
+
+all_nobuks <- nobuk2 |> 
+  bind_rows(nobuk3) |> 
+  bind_rows(nobuk4) 
+
+
+
+all_nobuks <- prep_data(all_nobuks)
+
+all_nobuks <- all_nobuks |> 
+  rename(Name = name)
+
+all_nobuks_checks <- check_name(all_nobuks) 
+
 
