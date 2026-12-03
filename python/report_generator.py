@@ -14,7 +14,20 @@ from reportlab.platypus import (
     TableStyle,
     SimpleDocTemplate,
     PageBreak,
+    Image,
 )
+
+import io
+import pandas as pd
+
+try:
+    from matplotlib.figure import Figure
+    from matplotlib.backends.backend_agg import FigureCanvasAgg
+    from matplotlib import ticker as mticker
+    import matplotlib.dates as mdates
+    _HAS_MPL = True
+except ImportError:
+    _HAS_MPL = False
 
 
 def format_money(value):
@@ -64,13 +77,13 @@ def build_member_report(
         parent=styles["Heading2"],
         fontSize=14,
         spaceAfter=20,
-        alignment=0,
+        alignment=1,
         textColor=colors.HexColor("#666666"),
     )
 
     elements.append(
         Paragraph(
-            f"Contribution Statement — {member_name}",
+            f"Contribution Statement of {member_name}",
             subtitle_style,
         )
     )
@@ -104,7 +117,7 @@ def build_member_report(
     <b>{member_count}</b>
     contribution{'s' if member_count != 1 else ''}.
 
-    Your support continues to make this vision
+    Your support continues to make the building project
     possible and we remain deeply grateful for
     your commitment and sacrifice.
 
@@ -234,9 +247,173 @@ def build_member_report(
 
     ]))
 
+    #elements.append(summary_table)
+
     elements.append(summary_table)
 
+    # ==================================================================
+    # TIME-SERIES CHART
+    # ==================================================================
+    if _HAS_MPL:
+        try:
+            # ---------------- Prepare data ----------------
+            ts_df = contributions_df.copy()
+            ts_df["contribution_date"] = pd.to_datetime(
+                ts_df["contribution_date"], errors="coerce"
+            )
+            ts_df["amount"] = pd.to_numeric(
+                ts_df["amount"], errors="coerce"
+            ).fillna(0)
+            ts_df = ts_df.dropna(subset=["contribution_date"])
+
+            if not ts_df.empty:
+                daily = (
+                    ts_df.groupby("contribution_date", as_index=False)["amount"]
+                    .sum()
+                    .sort_values("contribution_date")
+                )
+                daily["cumulative"] = daily["amount"].cumsum()
+
+                # Bar width in days so bars never overlap
+                if len(daily) > 1:
+                    gaps = daily["contribution_date"].diff().dt.days.dropna()
+                    bar_width = float(max(0.75 * gaps.median(), 0.6)) if len(gaps) else 1.0
+                else:
+                    bar_width = 1.0
+
+                # ---------------- Build figure ----------------
+                fig = Figure(figsize=(10, 4.3), dpi=200)
+                FigureCanvasAgg(fig)
+                ax1 = fig.add_subplot(111)
+
+                fig.patch.set_facecolor("white")
+                ax1.set_facecolor("#faf7ee")
+
+                # Daily contribution bars
+                ax1.bar(
+                    daily["contribution_date"],
+                    daily["amount"],
+                    width=bar_width,
+                    color="#1a472a",
+                    edgecolor="#0f2d1a",
+                    linewidth=0.6,
+                    alpha=0.9,
+                    label="Daily contribution",
+                    zorder=2,
+                )
+
+                ax1.set_xlabel("Date", fontsize=10, color="#333", labelpad=8)
+                ax1.set_ylabel(
+                    "Daily contribution (Ksh)",
+                    fontsize=10, color="#1a472a", labelpad=8,
+                )
+                ax1.tick_params(axis="y", colors="#1a472a", labelsize=9)
+                ax1.tick_params(axis="x", colors="#333", labelsize=8)
+                ax1.yaxis.set_major_formatter(
+                    mticker.FuncFormatter(lambda v, _: f"{v:,.0f}")
+                )
+
+                # Cumulative line on secondary axis
+                ax2 = ax1.twinx()
+                ax2.plot(
+                    daily["contribution_date"],
+                    daily["cumulative"],
+                    color="#d4af37",
+                    linewidth=2.4,
+                    marker="o",
+                    markersize=5,
+                    markerfacecolor="white",
+                    markeredgecolor="#8c6d10",
+                    markeredgewidth=1.3,
+                    label="Cumulative total",
+                    zorder=3,
+                )
+                ax2.set_ylabel(
+                    "Cumulative total (Ksh)",
+                    fontsize=10, color="#8c6d10", labelpad=8,
+                )
+                ax2.tick_params(axis="y", colors="#8c6d10", labelsize=9)
+                ax2.yaxis.set_major_formatter(
+                    mticker.FuncFormatter(lambda v, _: f"{v:,.0f}")
+                )
+
+                # Grid + spines
+                ax1.grid(axis="y", linestyle="--", linewidth=0.5,
+                         color="#cccccc", zorder=1)
+                ax1.set_axisbelow(True)
+                for sp in ("top", "right"):
+                    ax1.spines[sp].set_visible(False)
+                ax2.spines["top"].set_visible(False)
+                ax2.spines["left"].set_visible(False)
+
+                # Title
+                ax1.set_title(
+                    f"Contribution Timeline \u2014 {member_name}",
+                    fontsize=13, fontweight="bold",
+                    color="#1a472a", pad=12,
+                )
+
+                # Date axis
+                locator = mdates.AutoDateLocator(minticks=3, maxticks=8)
+                ax1.xaxis.set_major_locator(locator)
+                try:
+                    ax1.xaxis.set_major_formatter(
+                        mdates.ConciseDateFormatter(locator)
+                    )
+                except AttributeError:
+                    ax1.xaxis.set_major_formatter(
+                        mdates.DateFormatter("%d %b\n%Y")
+                    )
+                fig.autofmt_xdate(rotation=30, ha="right")
+
+                # Combined legend
+                h1, l1 = ax1.get_legend_handles_labels()
+                h2, l2 = ax2.get_legend_handles_labels()
+                ax1.legend(
+                    h1 + h2, l1 + l2,
+                    loc="upper left",
+                    frameon=True,
+                    framealpha=0.95,
+                    edgecolor="#d4af37",
+                    fontsize=9,
+                )
+
+                fig.tight_layout()
+
+                # ---------------- Render into PDF ----------------
+                img_buf = io.BytesIO()
+                fig.savefig(img_buf, format="png", facecolor="white")
+                img_buf.seek(0)
+
+                chart_heading = ParagraphStyle(
+                    "ChartHeading",
+                    parent=styles["Heading2"],
+                    textColor=colors.HexColor("#1a472a"),
+                    spaceBefore=18,
+                    spaceAfter=10,
+                )
+
+                elements.append(
+                    Paragraph("Contribution Trend Over Time", chart_heading)
+                )
+                elements.append(
+                    Image(img_buf, width=7.0 * inch, height=3.0 * inch)
+                )
+
+        except Exception as exc:
+            elements.append(
+                Paragraph(
+                    f"<i>(Time-series chart could not be generated: {exc})</i>",
+                    styles["Normal"],
+                )
+            )
+    # ==================================================================
+    # END TIME-SERIES CHART
+    # ==================================================================
+
     elements.append(PageBreak())
+
+
 
     #
     # DETAILED CONTRIBUTIONS
